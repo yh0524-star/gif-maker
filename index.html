@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动图工坊 · 图片和视频转 GIF</title>
+<style>
+:root{--bg:#E8ECEF;--card:#fff;--ink:#17212B;--mute:#5B6874;--acc:#D6246E;--line:#C9D1D8;--film:#1E2630}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Avenir Next","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:28px;margin:0 0 4px;letter-spacing:.02em}
+.sub{color:var(--mute);margin:0 0 24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}
+.drop{display:block;border:2px dashed var(--line);border-radius:8px;padding:28px 12px;text-align:center;cursor:pointer;color:var(--mute)}
+.drop:hover,.drop:focus-within{border-color:var(--acc);color:var(--ink)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end}
+label.f{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:4px}
+select{padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);background:#fff}
+input[type=number]{width:96px;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink)}
+label.c{display:flex;gap:6px;align-items:center;font-size:14px}
+button{font:inherit;border:0;border-radius:8px;padding:10px 18px;background:var(--ink);color:#fff;cursor:pointer}
+button.main{background:var(--acc);font-weight:600}
+button:focus-visible,input:focus-visible,.drop:focus-within{outline:3px solid #7aa7ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:wait}
+video{width:100%;max-height:220px;background:#000;border-radius:6px;margin-bottom:12px}
+.film{background:var(--film);padding:14px 0;border-radius:4px;position:relative;min-height:84px}
+.film::before,.film::after{content:"";position:absolute;left:0;right:0;height:6px;background:repeating-linear-gradient(90deg,transparent 0 6px,#E8ECEF 6px 12px);opacity:.85}
+.film::before{top:4px}.film::after{bottom:4px}
+#strip{display:flex;gap:4px;overflow-x:auto;padding:4px 10px}
+#strip canvas{flex:none;height:56px;border-radius:2px;cursor:pointer}
+#strip canvas:hover{outline:2px solid var(--acc)}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:14px;margin-top:8px}
+#msg{min-height:24px;color:var(--mute);font-size:14px;margin:10px 0 0}
+#result{text-align:center}
+#result img{max-width:100%;border-radius:6px;border:1px solid var(--line)}
+#dl{display:inline-block;margin-top:12px;color:var(--acc);font-weight:600}
+@media (prefers-reduced-motion:no-preference){button{transition:opacity .15s}}
+</style>
+</head>
+<body>
+<main>
+  <h1>动图工坊</h1>
+  <p class="sub">选几张图片或一段视频，直接在浏览器里做成 GIF。文件不会上传，全程在本机处理。</p>
+
+  <section>
+    <h2>1. 添加素材</h2>
+    <label class="drop">点击选择图片（可多选）或一个视频
+      <input id="file" type="file" accept="image/*,video/*" multiple>
+    </label>
+  </section>
+
+  <section id="vpanel" hidden>
+    <h2>从视频提取帧</h2>
+    <video id="vid" controls muted playsinline></video>
+    <div class="row">
+      <label class="f">开始（秒）<input id="vs" type="number" min="0" step="0.1" value="0"></label>
+      <label class="f">结束（秒）<input id="ve" type="number" min="0" step="0.1" value="3"></label>
+      <label class="f">每秒抽几帧<input id="vf" type="number" min="1" max="20" value="10"></label>
+      <button id="grab" type="button">提取帧</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 检查帧顺序</h2>
+    <div class="film"><div id="strip"></div></div>
+    <div class="meta"><span id="count">还没有帧</span><span>点击缩略图可移除</span></div>
+  </section>
+
+  <section>
+    <h2>3. 设置并生成</h2>
+    <div class="row">
+      <label class="f">输出尺寸<select id="width"><option value="480">标清 480</option><option value="720">高清 720</option><option value="1080" selected>全高清 1080</option><option value="0">原始尺寸（最大 1920）</option></select></label>
+      <label class="f">播放帧率（fps）<input id="fps" type="number" min="1" max="30" value="10"></label>
+      <label class="c"><input id="hd" type="checkbox" checked>高清调色（每帧独立 256 色）</label>
+      <label class="c"><input id="dither" type="checkbox" checked>抖动（过渡更平滑，体积更大）</label>
+      <label class="c"><input id="loop" type="checkbox" checked>循环播放</label>
+      <button id="make" class="main" type="button">生成 GIF</button>
+    </div>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section id="result" hidden>
+    <img id="out" alt="生成的 GIF 预览">
+    <br><a id="dl" download="animation.gif"></a>
+  </section>
+</main>
+
+<script src="encoder.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const frames = [];
+const strip = $('#strip');
+const vid = $('#vid');
+const msg = t => { $('#msg').textContent = t; };
+const tick = () => new Promise(r => setTimeout(r));
+async function shrink(bmp, max) {
+  if (bmp.width <= max) return bmp;
+  const out = await createImageBitmap(bmp, { resizeWidth: max, resizeHeight: Math.round(bmp.height * max / bmp.width), resizeQuality: 'high' });
+  bmp.close();
+  return out;
+}
+
+function count() { $('#count').textContent = frames.length ? frames.length + ' 帧' : '还没有帧'; }
+
+function addFrame(bmp) {
+  const f = { bmp };
+  frames.push(f);
+  const c = document.createElement('canvas');
+  c.height = 56;
+  c.width = Math.max(1, Math.round(bmp.width * 56 / bmp.height));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  c.title = '点击移除';
+  c.onclick = () => { frames.splice(frames.indexOf(f), 1); c.remove(); count(); };
+  strip.appendChild(c);
+  count();
+}
+
+$('#file').onchange = async e => {
+  for (const f of e.target.files) {
+    if (f.type.startsWith('video/')) loadVideo(f);
+    else if (f.type.startsWith('image/')) {
+      try { addFrame(await shrink(await createImageBitmap(f), 1920)); }
+      catch { msg('无法读取 ' + f.name + '，换一张试试'); }
+    }
+  }
+  e.target.value = '';
+};
+
+function loadVideo(f) {
+  vid.src = URL.createObjectURL(f);
+  vid.onloadedmetadata = () => {
+    $('#vs').value = 0;
+    $('#ve').value = Math.min(vid.duration, 3).toFixed(1);
+    $('#vpanel').hidden = false;
+  };
+}
+
+$('#grab').onclick = async () => {
+  const s = +$('#vs').value, e = Math.min(+$('#ve').value, vid.duration), fps = +$('#vf').value;
+  const n = Math.min(150, Math.floor((e - s) * fps));
+  if (n < 1) return msg('结束时间要大于开始时间');
+  $('#grab').disabled = true;
+  for (let i = 0; i < n; i++) {
+    const t = s + i / fps;
+    if (Math.abs(vid.currentTime - t) > 0.001) {
+      vid.currentTime = t;
+      await new Promise(r => vid.addEventListener('seeked', r, { once: true }));
+    }
+    addFrame(await createImageBitmap(vid, { resizeWidth: Math.min(vid.videoWidth, 1280), resizeHeight: Math.round(vid.videoHeight * Math.min(vid.videoWidth, 1280) / vid.videoWidth), resizeQuality: 'high' }));
+    msg('提取中 ' + (i + 1) + '/' + n);
+  }
+  msg(n === 150 ? '最多提取 150 帧，已提取完成（视频帧最大宽度 1280）' : '');
+  $('#grab').disabled = false;
+};
+
+let lastUrl;
+$('#make').onclick = async () => {
+  if (!frames.length) return msg('先添加图片或视频');
+  const btn = $('#make');
+  btn.disabled = true;
+  const first = frames[0].bmp;
+  const want = +$('#width').value;
+  const w = Math.min(1920, want || first.width);
+  const h = Math.max(1, Math.round(w * first.height / first.width));
+  const fps = Math.min(30, Math.max(1, +$('#fps').value || 10));
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const g = new GifEncoder(w, h, { dither: $('#dither').checked, adaptive: $('#hd').checked, loop: $('#loop').checked });
+  for (let i = 0; i < frames.length; i++) {
+    const b = frames[i].bmp;
+    const s = Math.min(w / b.width, h / b.height);
+    const dw = b.width * s, dh = b.height * s;
+    cx.fillStyle = '#fff';
+    cx.fillRect(0, 0, w, h);
+    cx.drawImage(b, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    g.addFrame(cx.getImageData(0, 0, w, h).data, 1000 / fps);
+    msg('编码中 ' + (i + 1) + '/' + frames.length);
+    await tick();
+  }
+  const blob = g.finish();
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = URL.createObjectURL(blob);
+  $('#out').src = lastUrl;
+  const a = $('#dl');
+  a.href = lastUrl;
+  a.textContent = '下载 GIF（' + (blob.size / 1024 < 1024 ? Math.round(blob.size / 1024) + ' KB' : (blob.size / 1048576).toFixed(1) + ' MB') + '）';
+  $('#result').hidden = false;
+  msg('');
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>

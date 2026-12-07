@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动图工坊 · 图片和视频转 GIF / WebP / MP4</title>
+<style>
+:root{--bg:#E8ECEF;--card:#fff;--ink:#17212B;--mute:#5B6874;--acc:#D6246E;--line:#C9D1D8;--film:#1E2630}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Avenir Next","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:28px;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px}
+.drop{display:block;border:2px dashed var(--line);border-radius:8px;padding:28px 12px;text-align:center;cursor:pointer;color:var(--mute)}
+.drop:hover,.drop:focus-within{border-color:var(--acc);color:var(--ink)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:end;margin-top:12px}
+.row:first-of-type{margin-top:0}
+label.f{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:4px}
+input[type=number],input[type=text],select{padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);background:#fff}
+input[type=number]{width:92px}input[type=text]{width:100%;min-width:180px}
+input[type=color]{width:48px;height:38px;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff}
+label.c{display:flex;gap:6px;align-items:center;font-size:14px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 14px;background:var(--ink);color:#fff;cursor:pointer}
+button.sm{background:#EEF1F4;color:var(--ink);padding:7px 12px;font-size:14px}
+button.main{background:var(--acc);font-weight:600;padding:10px 18px}
+button:focus-visible,input:focus-visible,select:focus-visible,.drop:focus-within{outline:3px solid #7aa7ff;outline-offset:2px}
+button:disabled{opacity:.5;cursor:wait}
+video{width:100%;max-height:220px;background:#000;border-radius:6px;margin-bottom:12px}
+.film{background:var(--film);padding:14px 0;border-radius:4px;position:relative;min-height:84px}
+.film::before,.film::after{content:"";position:absolute;left:0;right:0;height:6px;background:repeating-linear-gradient(90deg,transparent 0 6px,#E8ECEF 6px 12px);opacity:.85}
+.film::before{top:4px}.film::after{bottom:4px}
+#strip{display:flex;gap:4px;overflow-x:auto;padding:4px 10px}
+#strip canvas{flex:none;height:56px;border-radius:2px;cursor:pointer;opacity:.7}
+#strip canvas.sel{opacity:1;outline:3px solid var(--acc)}
+.meta{color:var(--mute);font-size:14px;margin-top:8px}
+#pv{max-width:100%;border:1px solid var(--line);border-radius:6px;background:#fff;display:block;margin:0 auto}
+#msg{min-height:24px;color:var(--mute);font-size:14px;margin:10px 0 0}
+#result{text-align:center}
+#result img,#result video{max-width:100%;border-radius:6px;border:1px solid var(--line)}
+#dl{display:inline-block;margin-top:12px;color:var(--acc);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <h1>动图工坊</h1>
+  <p class="sub">选几张图片或一段视频，做成 GIF、WebP 或视频。文件不会上传，全程在本机处理。</p>
+
+  <section>
+    <h2>1. 添加素材</h2>
+    <label class="drop">点击选择图片（可多选）或一个视频
+      <input id="file" type="file" accept="image/*,video/*" multiple>
+    </label>
+  </section>
+
+  <section id="vpanel" hidden>
+    <h2>从视频提取帧</h2>
+    <video id="vid" controls muted playsinline></video>
+    <div class="row">
+      <label class="f">开始（秒）<input id="vs" type="number" min="0" step="0.1" value="0"></label>
+      <label class="f">结束（秒）<input id="ve" type="number" min="0" step="0.1" value="3"></label>
+      <label class="f">每秒抽几帧<input id="vf" type="number" min="1" max="20" value="10"></label>
+      <button id="grab" type="button">提取帧</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 编辑帧</h2>
+    <div class="film"><div id="strip"></div></div>
+    <div class="meta"><span id="count">还没有帧</span>，点缩略图选中一帧</div>
+    <div class="row" id="fp" hidden>
+      <button class="sm" id="left" type="button">◀ 前移</button>
+      <button class="sm" id="right" type="button">后移 ▶</button>
+      <button class="sm" id="dup" type="button">复制</button>
+      <button class="sm" id="del" type="button">删除</button>
+      <label class="f">本帧时长（毫秒，留空用默认）<input id="fd" type="number" min="20" step="10"></label>
+    </div>
+    <div class="row">
+      <button class="sm" id="rev" type="button">整体倒放</button>
+      <button class="sm" id="pp" type="button">加上返程（来回播放）</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. 画面效果</h2>
+    <canvas id="pv" width="320" height="180"></canvas>
+    <div class="row">
+      <label class="f">输出尺寸<select id="width"><option value="480">标清 480</option><option value="720">高清 720</option><option value="1080" selected>全高清 1080</option><option value="0">原始尺寸（最大 1920）</option></select></label>
+      <label class="f">裁剪比例（居中裁剪）<select id="ratio"><option value="0">原比例</option><option value="1">1:1 方形</option><option value="1.7778">16:9 横屏</option><option value="0.5625">9:16 竖屏</option><option value="1.3333">4:3</option></select></label>
+      <label class="f">滤镜<select id="filter"><option value="">无</option><option value="gray">黑白</option><option value="sepia">复古</option><option value="contrast">高对比</option><option value="invert">反色</option></select></label>
+    </div>
+    <div class="row">
+      <label class="f" style="flex:1">文字（留空则不加）<input id="text" type="text" maxlength="40" placeholder="例如：周末快乐"></label>
+    </div>
+    <div class="row">
+      <label class="f">位置<select id="tpos"><option value="bot">底部</option><option value="mid">居中</option><option value="top">顶部</option></select></label>
+      <label class="f">大小（占高度 %）<input id="tsize" type="number" min="3" max="30" value="9"></label>
+      <label class="f">颜色<input id="tcolor" type="color" value="#ffffff"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 导出</h2>
+    <div class="row">
+      <label class="f">格式<select id="fmt"><option value="gif">GIF（兼容最好）</option><option value="webp">动态 WebP（更清晰更小）</option><option value="video">视频（MP4 或 WebM）</option></select></label>
+      <label class="f">默认帧率（fps）<input id="fps" type="number" min="1" max="30" value="10"></label>
+    </div>
+    <div class="row">
+      <label class="c"><input id="hd" type="checkbox" checked>GIF 高清调色</label>
+      <label class="c"><input id="dither" type="checkbox" checked>GIF 抖动</label>
+      <label class="c"><input id="loop" type="checkbox" checked>循环播放</label>
+      <button id="make" class="main" type="button">生成</button>
+    </div>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section id="result" hidden>
+    <div id="res"></div>
+    <a id="dl"></a>
+  </section>
+</main>
+
+<script src="encoder.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const frames = [];
+let sel = -1;
+const msg = t => { $('#msg').textContent = t; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fps = () => Math.min(30, Math.max(1, +$('#fps').value || 10));
+const delayOf = f => f.delay || 1000 / fps();
+
+async function shrink(bmp, max) {
+  if (bmp.width <= max) return bmp;
+  const out = await createImageBitmap(bmp, { resizeWidth: max, resizeHeight: Math.round(bmp.height * max / bmp.width), resizeQuality: 'high' });
+  bmp.close();
+  return out;
+}
+
+function mkThumb(bmp) {
+  const c = document.createElement('canvas');
+  c.height = 56;
+  c.width = Math.max(1, Math.round(bmp.width * 56 / bmp.height));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c;
+}
+
+function drawStrip() {
+  const s = $('#strip');
+  s.innerHTML = '';
+  frames.forEach((f, i) => {
+    f.th.classList.toggle('sel', i === sel);
+    f.th.onclick = () => { sel = i; drawStrip(); preview(); };
+    s.appendChild(f.th);
+  });
+  $('#count').textContent = frames.length ? frames.length + ' 帧' : '还没有帧';
+  $('#fp').hidden = !frames[sel];
+  if (frames[sel]) $('#fd').value = frames[sel].delay || '';
+}
+
+function addFrame(bmp) {
+  frames.push({ bmp, delay: null, th: mkThumb(bmp) });
+  sel = frames.length - 1;
+  drawStrip(); preview();
+}
+
+const copyOf = f => ({ bmp: f.bmp, delay: f.delay, th: mkThumb(f.bmp) });
+function move(d) {
+  const j = sel + d;
+  if (!frames[sel] || j < 0 || j >= frames.length) return;
+  [frames[sel], frames[j]] = [frames[j], frames[sel]];
+  sel = j; drawStrip();
+}
+$('#left').onclick = () => move(-1);
+$('#right').onclick = () => move(1);
+$('#dup').onclick = () => { if (frames[sel]) { frames.splice(sel + 1, 0, copyOf(frames[sel])); sel++; drawStrip(); } };
+$('#del').onclick = () => { if (frames[sel]) { frames.splice(sel, 1); sel = Math.min(sel, frames.length - 1); drawStrip(); preview(); } };
+$('#fd').oninput = e => { if (frames[sel]) frames[sel].delay = +e.target.value || null; };
+$('#rev').onclick = () => { frames.reverse(); if (sel >= 0) sel = frames.length - 1 - sel; drawStrip(); };
+$('#pp').onclick = () => { frames.push(...frames.slice(1, -1).reverse().map(copyOf)); drawStrip(); };
+
+/* ---- drawing: crop + filter + text ---- */
+function dims() {
+  const b = frames[0].bmp;
+  const w = Math.min(1920, +$('#width').value || b.width) & ~1;
+  const r = +$('#ratio').value || b.width / b.height;
+  return { w, h: Math.max(2, Math.round(w / r)) & ~1 };
+}
+
+function draw(bmp, x, w, h) {
+  x.fillStyle = '#fff';
+  x.fillRect(0, 0, w, h);
+  const s = Math.max(w / bmp.width, h / bmp.height);
+  const dw = bmp.width * s, dh = bmp.height * s;
+  x.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const k = $('#filter').value;
+  if (k) {
+    const im = x.getImageData(0, 0, w, h), d = im.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (k === 'gray') d[i] = d[i + 1] = d[i + 2] = .299 * r + .587 * g + .114 * b;
+      else if (k === 'sepia') { d[i] = .393 * r + .769 * g + .189 * b; d[i + 1] = .349 * r + .686 * g + .168 * b; d[i + 2] = .272 * r + .534 * g + .131 * b; }
+      else if (k === 'contrast') { d[i] = (r - 128) * 1.4 + 128; d[i + 1] = (g - 128) * 1.4 + 128; d[i + 2] = (b - 128) * 1.4 + 128; }
+      else if (k === 'invert') { d[i] = 255 - r; d[i + 1] = 255 - g; d[i + 2] = 255 - b; }
+    }
+    x.putImageData(im, 0, 0);
+  }
+  const t = $('#text').value.trim();
+  if (t) {
+    const fs = Math.round(h * Math.min(30, Math.max(3, +$('#tsize').value || 9)) / 100);
+    const p = $('#tpos').value, y = p === 'top' ? fs : p === 'mid' ? h / 2 : h - fs;
+    x.font = 'bold ' + fs + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    x.lineWidth = fs / 6; x.strokeStyle = '#000'; x.fillStyle = $('#tcolor').value;
+    x.strokeText(t, w / 2, y, w * .95);
+    x.fillText(t, w / 2, y, w * .95);
+  }
+}
+
+function preview() {
+  if (!frames.length) return;
+  const d = dims(), pw = Math.min(d.w, 480), c = $('#pv');
+  c.width = pw; c.height = Math.round(pw * d.h / d.w);
+  draw(frames[Math.max(0, sel)].bmp, c.getContext('2d', { willReadFrequently: true }), c.width, c.height);
+}
+['#width', '#ratio', '#filter', '#text', '#tpos', '#tsize', '#tcolor'].forEach(s => { $(s).oninput = preview; });
+
+/* ---- adding material ---- */
+$('#file').onchange = async e => {
+  for (const f of e.target.files) {
+    if (f.type.startsWith('video/')) loadVideo(f);
+    else if (f.type.startsWith('image/')) {
+      try { addFrame(await shrink(await createImageBitmap(f), 1920)); }
+      catch { msg('无法读取 ' + f.name + '，换一张试试'); }
+    }
+  }
+  e.target.value = '';
+};
+
+const vid = $('#vid');
+function loadVideo(f) {
+  vid.src = URL.createObjectURL(f);
+  vid.onloadedmetadata = () => {
+    $('#vs').value = 0;
+    $('#ve').value = Math.min(vid.duration, 3).toFixed(1);
+    $('#vpanel').hidden = false;
+  };
+}
+
+$('#grab').onclick = async () => {
+  const s = +$('#vs').value, e = Math.min(+$('#ve').value, vid.duration), vf = +$('#vf').value;
+  const n = Math.min(150, Math.floor((e - s) * vf));
+  if (n < 1) return msg('结束时间要大于开始时间');
+  const rw = Math.min(vid.videoWidth, 1280), rh = Math.round(vid.videoHeight * rw / vid.videoWidth);
+  $('#grab').disabled = true;
+  for (let i = 0; i < n; i++) {
+    const t = s + i / vf;
+    if (Math.abs(vid.currentTime - t) > 0.001) {
+      vid.currentTime = t;
+      await new Promise(r => vid.addEventListener('seeked', r, { once: true }));
+    }
+    addFrame(await createImageBitmap(vid, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' }));
+    msg('提取中 ' + (i + 1) + '/' + n);
+  }
+  msg(n === 150 ? '最多提取 150 帧，已提取完成' : '');
+  $('#grab').disabled = false;
+};
+
+/* ---- export ---- */
+let lastUrl;
+function showResult(blob, ext, isVideo) {
+  if (lastUrl) URL.revokeObjectURL(lastUrl);
+  lastUrl = URL.createObjectURL(blob);
+  $('#res').innerHTML = isVideo
+    ? '<video src="' + lastUrl + '" controls loop autoplay muted playsinline></video>'
+    : '<img src="' + lastUrl + '" alt="生成结果预览">';
+  const a = $('#dl');
+  a.href = lastUrl;
+  a.download = 'animation.' + ext;
+  const kb = blob.size / 1024;
+  a.textContent = '下载 ' + ext.toUpperCase() + '（' + (kb < 1024 ? Math.round(kb) + ' KB' : (kb / 1024).toFixed(1) + ' MB') + '）';
+  $('#result').hidden = false;
+  msg('');
+}
+
+async function exportGif(cv, cx, w, h) {
+  const g = new GifEncoder(w, h, { dither: $('#dither').checked, adaptive: $('#hd').checked, loop: $('#loop').checked });
+  for (let i = 0; i < frames.length; i++) {
+    draw(frames[i].bmp, cx, w, h);
+    g.addFrame(cx.getImageData(0, 0, w, h).data, delayOf(frames[i]));
+    msg('编码中 ' + (i + 1) + '/' + frames.length);
+    await sleep(0);
+  }
+  showResult(g.finish(), 'gif', false);
+}
+
+async function exportWebp(cv, cx, w, h) {
+  const items = [];
+  for (let i = 0; i < frames.length; i++) {
+    draw(frames[i].bmp, cx, w, h);
+    const b = await new Promise(r => cv.toBlob(r, 'image/webp', 0.92));
+    if (!b || b.type !== 'image/webp') return msg('当前浏览器不支持导出 WebP，请改用 GIF 或视频（推荐 Chrome）');
+    items.push({ buf: new Uint8Array(await b.arrayBuffer()), delay: delayOf(frames[i]) });
+    msg('编码中 ' + (i + 1) + '/' + frames.length);
+  }
+  showResult(GifEncoder.muxWebp(items, w, h, $('#loop').checked ? 0 : 1), 'webp', false);
+}
+
+async function exportVideo(cv, cx, w, h) {
+  if (!window.MediaRecorder) return msg('当前浏览器不支持视频导出，请改用 GIF');
+  const mt = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  if (!mt) return msg('当前浏览器不支持视频导出，请改用 GIF');
+  const chunks = [], rec = new MediaRecorder(cv.captureStream(30), { mimeType: mt, videoBitsPerSecond: 6e6 });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const done = new Promise(r => { rec.onstop = r; });
+  draw(frames[0].bmp, cx, w, h);
+  rec.start();
+  for (let i = 0; i < frames.length; i++) {
+    draw(frames[i].bmp, cx, w, h);
+    msg('录制中 ' + (i + 1) + '/' + frames.length + '（需要等整段播放完）');
+    await sleep(delayOf(frames[i]));
+  }
+  rec.stop();
+  await done;
+  showResult(new Blob(chunks, { type: mt.split(';')[0] }), mt.startsWith('video/mp4') ? 'mp4' : 'webm', true);
+}
+
+$('#make').onclick = async () => {
+  if (!frames.length) return msg('先添加图片或视频');
+  const btn = $('#make');
+  btn.disabled = true;
+  const { w, h } = dims();
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  try {
+    const fmt = $('#fmt').value;
+    await (fmt === 'gif' ? exportGif : fmt === 'webp' ? exportWebp : exportVideo)(cv, cx, w, h);
+  } catch (err) {
+    msg('生成失败：' + err.message + '。可以把尺寸调小再试');
+  }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>
